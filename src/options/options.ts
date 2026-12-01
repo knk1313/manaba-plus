@@ -179,7 +179,7 @@ async function onSubmit(e: SubmitEvent): Promise<void> {
 
 async function refreshHiddenCount(): Promise<void> {
   const n = (await getHiddenAll()).size;
-  $("hidden-count").textContent = `非表示にした課題は${n}件です。締切から30日たった記録は自動で削除します。`;
+  $("hidden-count").textContent = `非表示にした課題は${n}件です。締切から30日たった記録は自動で削除します。締切のない課題の記録は残ります。`;
   $<HTMLButtonElement>("clear-hidden").disabled = n === 0;
 }
 
