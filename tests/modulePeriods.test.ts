@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { builtinStarts, dateInYear, DEFAULT_STARTS, hasBuiltinCalendar, STARTS_BY_YEAR, validateStarts } from "../src/lib/modulePeriods";
+import { builtinStarts, dateInYear, DEFAULT_STARTS, hasBuiltinCalendar, parseStartInput, STARTS_BY_YEAR, validateStarts } from "../src/lib/modulePeriods";
 
 describe("dateInYear", () => {
   it("4〜12月はその年、1〜3月は翌年", () => {
@@ -40,5 +40,24 @@ describe("validateStarts", () => {
 
   it("前のモジュールの開始日以前なら誤り", () => {
     expect(validateStarts(2026, { ...DEFAULT_STARTS, 秋B: "10-01" })).toBe("2026年度の秋Bの開始日は、秋Aの開始日より後にしてください");
+  });
+});
+
+describe("parseStartInput", () => {
+  it("年度の中の日付は、月日にする", () => {
+    expect(parseStartInput(2026, "春A", "2026-04-14")).toEqual({ ok: true, mmdd: "04-14" });
+    expect(parseStartInput(2026, "秋C", "2027-01-06")).toEqual({ ok: true, mmdd: "01-06" });
+  });
+
+  it("年度の外の日付は、誤りにする（月日だけを使うと別の日になるため）", () => {
+    expect(parseStartInput(2026, "春A", "2027-04-14")).toEqual({
+      ok: false,
+      error: "春Aの開始日は、2026年4月1日から2027年3月31日までの日付にしてください",
+    });
+    expect(parseStartInput(2026, "秋C", "2026-01-06").ok).toBe(false);
+  });
+
+  it("空や読めない値は、誤りにする", () => {
+    expect(parseStartInput(2026, "春B", "")).toEqual({ ok: false, error: "春Bの開始日を入力してください" });
   });
 });

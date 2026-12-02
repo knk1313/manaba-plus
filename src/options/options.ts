@@ -1,6 +1,15 @@
 // F4：オプション画面。
 import { academicYear } from "../content/timetable/module";
-import { builtinStarts, dateInYear, hasBuiltinCalendar, MODULE_KEYS, validateStarts, type ModuleKey, type ModuleStarts } from "../lib/modulePeriods";
+import {
+  builtinStarts,
+  dateInYear,
+  hasBuiltinCalendar,
+  MODULE_KEYS,
+  parseStartInput,
+  validateStarts,
+  type ModuleKey,
+  type ModuleStarts,
+} from "../lib/modulePeriods";
 import { normalizeSettings, startsForYear, validateThresholds, type Settings, type Thresholds } from "../lib/settings";
 import { clearHiddenAll, clearTimetableCache, getHiddenAll, getSettings, saveSettings } from "../lib/storage";
 
@@ -9,6 +18,8 @@ const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as 
 let settings: Settings;
 /** 年度ごとに編集中の開始日（保存するまでここに持つ） */
 const editing = new Map<number, ModuleStarts>();
+/** 年度ごとの、読めなかった開始日の入力（年度の外の日付、空など）。入力した値と誤りの文言を持つ */
+const invalidInputs = new Map<number, Map<ModuleKey, { value: string; error: string }>>();
 let currentYear = academicYear(new Date());
 
 function showBanner(message: string, kind: "success" | "error"): void {
@@ -50,7 +61,8 @@ function renderModuleRows(): void {
     const input = document.createElement("input");
     input.type = "date";
     input.className = "op-input op-input--date";
-    input.value = dateInYear(currentYear, starts[key]);
+    const invalid = invalidInputs.get(currentYear)?.get(key);
+    input.value = invalid?.value ?? dateInYear(currentYear, starts[key]);
     input.min = `${currentYear}-04-01`;
     input.max = `${currentYear + 1}-03-31`;
     input.setAttribute("aria-label", `${key}の開始日`);
@@ -63,7 +75,24 @@ function renderModuleRows(): void {
     tbody.append(tr);
   }
   $("mod-note").textContent = startsNote(currentYear);
-  setError(null, $("mod-error"), "");
+  showInputErrors();
+}
+
+/** 表示中の年度の、読めなかった入力を欄と文言に出す。 */
+function showInputErrors(): string {
+  const invalid = invalidInputs.get(currentYear);
+  for (const input of document.querySelectorAll<HTMLInputElement>("#mod-rows input[data-key]")) {
+    if (invalid?.has(input.dataset.key as ModuleKey)) {
+      input.setAttribute("aria-invalid", "true");
+      input.setAttribute("aria-describedby", "mod-error");
+    } else {
+      input.removeAttribute("aria-invalid");
+      input.removeAttribute("aria-describedby");
+    }
+  }
+  const first = invalid ? MODULE_KEYS.map((k) => invalid.get(k)).find((e) => e !== undefined) : undefined;
+  setError(null, $("mod-error"), first?.error ?? "");
+  return first?.error ?? "";
 }
 
 /** その年度に、どの開始日を使っているかの説明。 */
@@ -78,9 +107,18 @@ function startsNote(year: number): string {
 function onModuleInput(e: Event): void {
   const input = e.target as HTMLInputElement;
   const key = input.dataset.key as ModuleKey;
-  const starts = { ...startsOf(currentYear) };
-  if (/^\d{4}-\d{2}-\d{2}$/.test(input.value)) starts[key] = input.value.slice(5);
-  editing.set(currentYear, starts);
+  const parsed = parseStartInput(currentYear, key, input.value);
+  const invalid = invalidInputs.get(currentYear) ?? new Map<ModuleKey, { value: string; error: string }>();
+  if (parsed.ok) {
+    invalid.delete(key);
+    editing.set(currentYear, { ...startsOf(currentYear), [key]: parsed.mmdd });
+  } else {
+    // 月日だけを使うと別の日になるため、保存せずに誤りとして残す
+    invalid.set(key, { value: input.value, error: parsed.error });
+  }
+  if (invalid.size > 0) invalidInputs.set(currentYear, invalid);
+  else invalidInputs.delete(currentYear);
+  showInputErrors();
 }
 
 function renderYearOptions(): void {
@@ -132,7 +170,17 @@ async function onSubmit(e: SubmitEvent): Promise<void> {
   e.preventDefault();
   const thresholds = readThresholds();
   let periodError = "";
-  for (const [year, starts] of editing) {
+  // 読めなかった入力があれば、その年度を出して止める
+  const invalidYear = [...invalidInputs.keys()][0];
+  if (invalidYear !== undefined) {
+    if (invalidYear !== currentYear) {
+      currentYear = invalidYear;
+      renderYearOptions();
+      renderModuleRows();
+    }
+    periodError = showInputErrors();
+  }
+  for (const [year, starts] of periodError ? [] : editing) {
     periodError = validateStarts(year, starts);
     if (periodError) {
       if (year !== currentYear) {
@@ -195,6 +243,7 @@ async function main(): Promise<void> {
   });
   $("mod-reset").addEventListener("click", () => {
     editing.set(currentYear, builtinStarts(currentYear));
+    invalidInputs.delete(currentYear);
     renderModuleRows();
     $("mod-note").textContent = `${currentYear}年度を、拡張機能に入っている開始日に戻しました。「保存する」を押すと確定します。`;
   });
