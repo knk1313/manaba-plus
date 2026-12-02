@@ -50,6 +50,22 @@ export function dateInYear(year: number, mmdd: string): string {
   return `${month >= 4 ? year : year + 1}-${mmdd}`;
 }
 
+/** 開始日の入力を読んだ結果。読めれば「MM-DD」、読めなければ誤りの文言。 */
+export type StartInput = { ok: true; mmdd: string } | { ok: false; error: string };
+
+/**
+ * 日付の入力欄の値（「YYYY-MM-DD」）を、その年度の開始日（「MM-DD」）にする。
+ * 年度の外の日付は、月日だけを使うと別の日になるため、誤りとして返す。
+ */
+export function parseStartInput(year: number, key: ModuleKey, value: string): StartInput {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return { ok: false, error: `${key}の開始日を入力してください` };
+  const mmdd = value.slice(5);
+  if (dateInYear(year, mmdd) !== value) {
+    return { ok: false, error: `${key}の開始日は、${year}年4月1日から${year + 1}年3月31日までの日付にしてください` };
+  }
+  return { ok: true, mmdd };
+}
+
 /** 「YYYY-MM-DD」を、大小を比べられる数（YYYYMMDD）にする。 */
 export function dayNumber(isoDate: string): number {
   return Number(isoDate.replaceAll("-", ""));
