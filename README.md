@@ -10,7 +10,7 @@
 
 ## 入れ方
 
-Chromeウェブストアでは配布していません。手元でビルドして、パッケージ化されていない拡張機能として読み込みます。Node.js 24が要ります。
+Chromeウェブストアでは配布していません。手元でビルドして、パッケージ化されていない拡張機能として読み込みます。Chrome 120以降で動きます。ビルドにはNode.js 24が要ります。
 
 ```bash
 npm install
@@ -50,7 +50,7 @@ npm run build
 - 残り時間は1分ごとに更新します。
 - 「締切順に並べる」をオンにすると、締切の早い順に並べます。締切のない課題は最後です。
 - 「非表示」で課題を隠せます。「非表示の課題を表示」をオンにすると、隠した課題が薄く出て、「再表示」で戻せます。
-- 隠した記録は、締切から30日たつと自動で消えます。
+- 隠した記録は、締切から30日たつと自動で消えます。締切のない課題の記録は自動では消えないため、オプションの画面の「記録をすべて削除」で消します。
 
 ## モジュールの開始日を年度ごとに直す
 
@@ -104,6 +104,7 @@ export const STARTS_BY_YEAR = {
 | --- | --- |
 | 型の検査 | `npm run typecheck` |
 | 単体テスト | `npm test` |
+| 型の検査と単体テストをまとめて実行 | `npm run check` |
 | ビルド | `npm run build` |
 | 変更を監視してビルド | `npm run watch` |
 | アイコンを作り直す（Pillowが要る） | `python3 scripts/make-icons.py` |
@@ -111,6 +112,9 @@ export const STARTS_BY_YEAR = {
 ```text
 manifest.json
 icons/                     # 拡張機能のアイコン（scripts/make-icons.py で作る）
+scripts/
+├── build.mjs              # esbuild で dist/ に組み立てる
+└── make-icons.py          # アイコンを作る
 src/
 ├── content/
 │   ├── main.ts            # content script の入口
