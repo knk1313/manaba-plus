@@ -3,8 +3,8 @@ import { warn } from "../../lib/log";
 import { startsForYear, type Settings } from "../../lib/settings";
 import { getLocal, getSettings, KEYS, setLocal } from "../../lib/storage";
 import { academicYear, detectSelection, type Selection } from "./module";
-import { parseYearOptions } from "./parser";
-import { buildTimetable, TimetablePanel } from "./render";
+import { parseYearOptions, type Course } from "./parser";
+import { buildTimetable, currentPeriod, TimetablePanel } from "./render";
 import { loadCourses, type LoadResult } from "./source";
 
 type SavedSelection = { date: string; selection: Selection };
@@ -35,7 +35,7 @@ export async function initTimetable(doc: Document): Promise<void> {
 
   const settings: Settings = await getSettings();
   const now = new Date();
-  const current = detectSelection(now, (y) => startsForYear(settings, y));
+  const currentSelection = (at: Date) => detectSelection(at, (y) => startsForYear(settings, y));
 
   let years = parseYearOptions(doc);
   if (years.length === 0) {
@@ -44,7 +44,7 @@ export async function initTimetable(doc: Document): Promise<void> {
   }
 
   const saved = await getLocal<SavedSelection>(KEYS.selection);
-  let selection: Selection = saved && saved.date === todayKey(now) ? saved.selection : current;
+  let selection: Selection = saved && saved.date === todayKey(now) ? saved.selection : currentSelection(now);
   if (!years.includes(selection.year)) {
     // 3月に次の年度を選んだが、まだ manaba に次の年度がないときなど
     selection = { ...selection, year: years[0]! };
@@ -53,11 +53,28 @@ export async function initTimetable(doc: Document): Promise<void> {
   const open = (await getLocal<boolean>(KEYS.panelOpen)) ?? settings.panelDefaultOpen;
   let loadedOnce = false;
   let requestId = 0;
+  /** 表に出しているコース。読み込み中と、読み込めなかったときは null */
+  let shown: { courses: Course[]; selection: Selection } | null = null;
+  let drawnHighlight = "";
+
+  /** 強調する日と時限の目印。選んでいるのが今のモジュールでなければ、強調しないので空 */
+  const highlightKey = (sel: Selection, at: Date): string => {
+    const current = currentSelection(at);
+    const isCurrent = sel.year === current.year && sel.term === current.term && sel.module === current.module;
+    return isCurrent ? `${todayKey(at)} ${currentPeriod(at) ?? ""}` : "";
+  };
+  const draw = () => {
+    if (!shown) return;
+    const at = new Date();
+    drawnHighlight = highlightKey(shown.selection, at);
+    panel.showTable(buildTimetable({ ...shown, alwaysShowSaturday: settings.alwaysShowSaturday, now: drawnHighlight ? at : null }));
+  };
 
   const render = async (force: boolean) => {
     loadedOnce = true;
     const id = ++requestId;
     const sel = selection;
+    shown = null;
     panel.showLoading();
     panel.setStatus(force ? "読み込んでいます" : "");
     const result = await loadCourses(sel.year, force);
@@ -68,10 +85,8 @@ export async function initTimetable(doc: Document): Promise<void> {
       panel.setStatus("");
       return;
     }
-    const isCurrent = sel.year === current.year && sel.term === current.term && sel.module === current.module;
-    panel.showTable(
-      buildTimetable({ courses: result.courses, selection: sel, alwaysShowSaturday: settings.alwaysShowSaturday, now: isCurrent ? new Date() : null }),
-    );
+    shown = { courses: result.courses, selection: sel };
+    draw();
     panel.setStatus(formatFetchedAt(result.fetchedAt));
   };
 
@@ -95,4 +110,11 @@ export async function initTimetable(doc: Document): Promise<void> {
   // 左右の列（コース一覧と課題）の上に、全幅で出す
   left.before(panel.root);
   if (open) await render(false);
+
+  // 開いたままのタブで、日や時限が変わったら強調を付け直す。変わらないうちは表を作り直さない
+  const refresh = () => {
+    if (doc.visibilityState === "visible" && shown && highlightKey(shown.selection, new Date()) !== drawnHighlight) draw();
+  };
+  setInterval(refresh, 60 * 1000);
+  doc.addEventListener("visibilitychange", refresh);
 }
