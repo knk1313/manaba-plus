@@ -81,6 +81,18 @@ describe("AssignmentsView", () => {
     expect(document.activeElement).toBe(second!.row.querySelector(".mp-as-action button"));
   });
 
+  it.each([false, true])("描き直しても、並びが変わらなければ行の中のフォーカスを保つ（締切順：%s）", (sortByDeadline) => {
+    const view = new AssignmentsView(table, state(), handlers);
+    view.render(state({ sortByDeadline }));
+    const button = table.items[1]!.row.querySelector<HTMLButtonElement>(".mp-as-action button")!;
+    button.focus();
+    view.render(state({ sortByDeadline, now: new Date(now.getTime() + 60 * 1000) }));
+    expect(document.activeElement).toBe(button);
+    // 非表示の課題も出しているときは、「非表示」を押した行が残るので、押したボタンにとどまる
+    view.render(state({ sortByDeadline, showHidden: true, hidden: new Set([table.items[1]!.key]) }), table.items[1]);
+    expect(document.activeElement).toBe(button);
+  });
+
   it("ボタンとスイッチの操作を handlers に知らせる", () => {
     const view = new AssignmentsView(table, state(), handlers);
     view.render(state());
