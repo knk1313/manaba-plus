@@ -21,7 +21,11 @@ export type LoadResult =
 export async function loadCourses(year: number, force: boolean): Promise<LoadResult> {
   const cacheKey = KEYS.cachePrefix + year;
   if (!force) {
-    const cached = await getLocal<CacheEntry>(cacheKey);
+    // 拡張機能を更新・再読み込みした後の開いたままのページでは、chrome.storage を読めない。キャッシュがないものとして読み込む
+    const cached = await getLocal<CacheEntry>(cacheKey).catch((e) => {
+      warn("時間割のキャッシュを読めないため、読み込み直します", e);
+      return undefined;
+    });
     if (cached && cached.v === CACHE_VERSION && Date.now() - cached.fetchedAt < CACHE_TTL) {
       return { kind: "ok", courses: cached.courses, fetchedAt: cached.fetchedAt };
     }
