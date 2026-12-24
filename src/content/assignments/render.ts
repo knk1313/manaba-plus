@@ -165,6 +165,9 @@ export class AssignmentsView {
     const parent = this.rows[0]?.item.row.parentElement;
     if (!parent) return;
     const ordered = [...this.rows].sort((a, b) => (sortByDeadline ? compareByDeadline(a.item, b.item) : a.item.index - b.item.index));
+    // 行を入れ直すと、中のボタンやリンクのフォーカスが外れる。描き直しは1分ごとに走るので、並びが変わるときだけ動かす
+    const current = [...parent.children].filter((el) => ordered.some((r) => r.item.row === el));
+    if (ordered.every((r, i) => r.item.row === current[i])) return;
     for (const r of ordered) parent.append(r.item.row);
   }
 
